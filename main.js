@@ -175,15 +175,15 @@ function main() {
 
               <vertical id="guideBox0" padding="14" marginTop="14">
                 <text textSize="12sp" textColor="#FF8A80" lineSpacingExtra="5" textStyle="bold"
-                  text="⚠️ 钉钉版本要求：仅支持 v6.3.10 版本"/>
+                  text="⚠️ 钉钉版本要求：仅支持 v9.0.18 版本"/>
                 <text textSize="11sp" textColor="#FF8A80" lineSpacingExtra="4" marginTop="6"
-                  text="CPU 32位警告可忽略，系统会自动兼容，可正常安装和抢红包。"/>
+                  text="当前基于钉钉 v9.0.18 兼容开发，请安装指定版本后再使用。"/>
                 <horizontal gravity="center_vertical" marginTop="8">
                   <text text="🔗" textSize="14sp" />
                   <vertical marginLeft="8">
-                    <text textSize="11sp" textColor="#8899AA" text="钉钉 v6.3.10 版本下载"/>
+                    <text textSize="11sp" textColor="#8899AA" text="钉钉 v9.0.18 版本下载"/>
                     <text id="dingdingLink" textSize="11sp" textColor="#64B5F6" marginTop="2" 
-                      text="www.wandoujia.com/apps/6565746/history_v966"/>
+                      text="www.wandoujia.com/apps/6565746/history_v1288"/>
                   </vertical>
                 </horizontal>
               </vertical>
@@ -380,7 +380,7 @@ function main() {
   });
   // 点击钉钉版本链接
   ui.guideBox0.on("click", function() {
-    app.openUrl("https://www.wandoujia.com/apps/6565746/history_v966");
+    app.openUrl("https://www.wandoujia.com/apps/6565746/history_v1288");
   });
   // 点击 GitHub 链接
   ui.linkBox1.on("click", function() {
