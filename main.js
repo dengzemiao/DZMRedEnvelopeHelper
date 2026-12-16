@@ -1,6 +1,9 @@
-// 项目信息：红包助手 2026-02-12 优化版
-// 脚本版本：autojs pro 9.3.11
-// 版本：2.0.2 - 流程优化，性能提升 6.6 倍
+// 项目信息：红包助手
+// 脚本版本：autojs pro 9.3.11（第1代API）
+// 应用版本：3.0.2
+// 变更说明：抢红包主循环由递归改为 while(isRun)，避免长时间挂机栈溢出；
+//          保留每轮弹层/详情/失效清理，卡住或手动打开的弹层仍可自恢复；
+//          停止服务时先置 isRun=false，再 interrupt，便于循环自然退出。
 "ui";
 // 权限处理
 // 检查无障碍服务是否已经启用，如果没有启用则跳转到无障碍服务启用界面，并等待无障碍服务启动；当无障碍服务启动后脚本会继续运行。
@@ -636,26 +639,30 @@ function run() {
   }
 }
 
-// 停止服务
+/**
+ * 停止服务
+ * 顺序说明：
+ * 1) 先 isRun=false，让 dd_start 的 while 在下一轮条件判断时退出
+ * 2) 再 interrupt 子线程，打断正在进行的 sleep / findOne 阻塞
+ * 3) 关闭保活通知与悬浮窗，并恢复启动按钮文案
+ */
 function stop() {
-  // 日志
   if (isLog) { console.info('>> 服务已停止'); }
-  // 停止前台保活
+  // 1. 标记停止，配合 while(isRun) 自然退出
+  isRun = false;
+  // 2. 停止前台保活通知
   KeepAliveService.stop();
-  // 停止子线程
+  // 3. 打断子线程中的阻塞等待（sleep / findOne）
   thread && thread.interrupt();
   thread = null;
-  // 移除悬浮窗
+  // 4. 移除悬浮窗
   floaty.closeAll();
-  // 设置启动状态
-  isRun = false;
-  // 更新文案，由于不能在子线程操作UI，所以要抛到UI线程执行
+  // 5. 恢复按钮文案（子线程不能直接操作 UI，需抛到 UI 线程）
   ui.post(() => {
     ui.submit.setText("启 动 服 务");
     ui.submit.setBackground(createGradient("#F5C518", "#FFB300", 25));
     ui.submit.setTextColor(colors.parseColor("#1A1A2E"));
   });
-  // 提示用户
   toast('服务已停止');
 }
 
@@ -768,67 +775,69 @@ let KeepAliveService = {
 
 // ========================================= 《 钉钉红包 》
 
-// 开始钉钉抢红包（优化版）
+/**
+ * 开始钉钉抢红包（主循环）
+ *
+ * 说明：
+ * - 使用 while(isRun) 代替递归调用，避免长时间挂机调用栈不断加深导致溢出
+ * - 每轮优先清理弹层 / 详情页 / 失效弹层，保证「卡住也能自恢复」
+ *   （含用户手动点开后未关闭的弹层）
+ * - 功能与原先递归版一致：找红包 → 点击 → 开包 → 返回聊天室
+ * - 停止服务时 stop() 会先将 isRun 置为 false，本循环下一轮条件不满足即退出；
+ *   若正阻塞在 sleep / findOne，再由 thread.interrupt() 打断
+ */
 function dd_start() {
-  // 短暂等待，避免CPU占用过高，同时给界面渲染时间（10ms几乎无感）
-  sleep(10);
-  
-  // 1. 优先处理弹层和返回（快速清理状态）
-  var hb_pop_btn = dd_find_hb_pop_btn(1);
-  if (hb_pop_btn) {
-    // 找到红包弹层，立即点击
-    click(hb_pop_btn.bounds().centerX(), hb_pop_btn.bounds().centerY());
-    // 等待动画完成（20ms）
-    sleep(20);
-    // 快速查找返回按钮
-    dd_click_hb_detail_back(backInterval);
-    // 立即重新开始
-    dd_start();
-    return;
-  }
-  
-  // 2. 检查是否在详情页，快速返回
-  var detail_btn = dd_find_hb_detail(1);
-  if (detail_btn) {
-    dd_click_hb_detail_back(backInterval);
-    dd_start();
-    return;
-  }
-  
-  // 3. 检查是否有失效红包弹层，快速关闭
-  var is_expire = dd_find_hb_expire(1);
-  if (is_expire) {
-    dd_click_hb_expire(1);
-    dd_start();
-    return;
-  }
-  
-  // 4. 查找普通红包（最后一个，即最新的）
-  var hb = dd_find_hb(1, true);
-  if (!hb) {
-    // 没有普通红包，查找定时红包
-    hb = dd_find_timed_hb(1);
-  }
-  
-  // 5. 如果找到红包，点击并处理
-  if (hb) {
-    // 点击红包
-    click(hb.bounds().centerX(), hb.bounds().centerY());
-    // 等待弹层出现（30ms 足够）
-    sleep(30);
-    // 尝试点击弹层按钮
-    var pop_btn = dd_find_hb_pop_btn(timeoutInterval);
-    if (pop_btn) {
-      click(pop_btn.bounds().centerX(), pop_btn.bounds().centerY());
-      // 等待进入详情页（20ms）
-      sleep(20);
-      // 点击返回
+  while (isRun) {
+    // 短暂等待：降低空转 CPU，并给界面一点渲染时间（约 10ms，对抢速几乎无感）
+    sleep(10);
+
+    // ---------- 状态清理（每轮都做，保证卡住可自恢复） ----------
+
+    // 1. 若已有「开包」弹层：立即点击开包，再返回聊天室
+    var hb_pop_btn = dd_find_hb_pop_btn(1);
+    if (hb_pop_btn) {
+      click(hb_pop_btn.bounds().centerX(), hb_pop_btn.bounds().centerY());
+      sleep(20); // 等待开包动画
       dd_click_hb_detail_back(backInterval);
+      continue; // 清理后进入下一轮，不继续往下找红包
     }
+
+    // 2. 若已在红包详情页：直接点返回，回到聊天室
+    var detail_btn = dd_find_hb_detail(1);
+    if (detail_btn) {
+      dd_click_hb_detail_back(backInterval);
+      continue;
+    }
+
+    // 3. 若是失效 / 已抢完弹层：点击空白处关闭，避免挡住后续识别
+    var is_expire = dd_find_hb_expire(1);
+    if (is_expire) {
+      dd_click_hb_expire(1);
+      continue;
+    }
+
+    // ---------- 正常抢红包路径 ----------
+
+    // 4. 优先找最新「拼手气红包」；没有再找定时红包
+    var hb = dd_find_hb(1, true);
+    if (!hb) {
+      hb = dd_find_timed_hb(1);
+    }
+
+    // 5. 找到则点击 → 等弹层 → 开包 → 返回
+    if (hb) {
+      click(hb.bounds().centerX(), hb.bounds().centerY());
+      sleep(30); // 等待红包弹层出现
+      var pop_btn = dd_find_hb_pop_btn(timeoutInterval);
+      if (pop_btn) {
+        click(pop_btn.bounds().centerX(), pop_btn.bounds().centerY());
+        sleep(20); // 等待进入详情页
+        dd_click_hb_detail_back(backInterval);
+      }
+      // 若未出现可点开包按钮（例如已失效），下一轮会走上面的失效清理逻辑
+    }
+    // 未找到红包则本轮结束，while 继续下一轮扫描
   }
-  
-  // 6. 继续循环
-  dd_start();
 }
 
 // 点击红包弹层打开红包（优化版 - 移除不必要的回调）
