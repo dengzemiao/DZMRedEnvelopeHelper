@@ -439,9 +439,14 @@ function main() {
   });
 }
 
-// 创建悬浮窗
+/**
+ * 创建运行中悬浮窗
+ * 注意：floaty.window 创建后默认在左上角 (0,0)。
+ * 若先 sleep 再 setPosition，用户会看到「左上角闪一下再跳到右上角」。
+ * 处理：创建后立刻透明并移出屏幕 → 等布局测宽 → 落到右上角再显示。
+ */
 function createWindow () {
-  // 创建悬浮窗
+  // 创建悬浮窗（此时系统默认落在左上角）
   var window = floaty.window(
     <frame>
       <vertical id="floatyContainer" padding="0" gravity="center">
@@ -465,36 +470,48 @@ function createWindow () {
       </vertical>
     </frame>
   );
-  
-  // 延迟确保获得到按钮尺寸
-  sleep(200);
-  
-  // 在UI线程中设置样式，避免线程冲突
+
+  // 立刻隐藏：透明 + 移出屏幕，避免左上角闪动
+  try {
+    window.floatyContainer.setAlpha(0);
+  } catch (e) {}
+  window.setPosition(-9999, -9999);
+
+  // 在 UI 线程先套好样式（仍保持透明，等定位完成后再显示）
   ui.run(function() {
     try {
-      // 应用样式 - 现代深色磨砂玻璃效果
       var GradientDrawable = android.graphics.drawable.GradientDrawable;
-      // 深色渐变：深蓝紫 → 深蓝灰，营造科技感
+      // 深色渐变：深蓝紫 → 深蓝灰
       var floatyBg = createGradient("#1E1E2E", "#252538", 25, GradientDrawable.Orientation.LEFT_RIGHT);
       window.floatyContainer.setBackground(floatyBg);
-      
-      // 设置更明显的阴影效果（Android 5.0+）
       if (device.sdkInt >= 21) {
         window.floatyContainer.setElevation(12 * context.getResources().getDisplayMetrics().density);
       }
-      
-      // 设置初始透明度 - 更高透明度营造磨砂玻璃效果
-      window.floatyContainer.setAlpha(0.88);
+      // 保持透明，等测宽定位后再设为 0.88
+      window.floatyContainer.setAlpha(0);
     } catch (e) {
       console.error("设置悬浮窗样式失败: " + e);
     }
   });
-  
-  // 初始化悬浮窗位置到右上角（避免挡住返回按钮）
+
+  // 等待布局完成，才能拿到真实宽度
+  sleep(200);
+
+  // 放到右上角（距顶 10px、距右 12px），避免挡住返回按钮
   var screenWidth = device.width;
   var windowWidth = window.floatyContainer.getWidth();
-  // 放在右上角，距离顶部10px，距离右边12px
+  // 若测宽失败，用估算宽度兜底，避免仍落在左上角
+  if (!windowWidth || windowWidth <= 0) {
+    windowWidth = 120;
+  }
   window.setPosition(screenWidth - windowWidth - 12, 10);
+
+  // 定位完成后再显示（磨砂玻璃透明度）
+  ui.run(function() {
+    try {
+      window.floatyContainer.setAlpha(0.88);
+    } catch (e) {}
+  });
   
   // 初始化一些变量
   var x = 0, y = 0;
