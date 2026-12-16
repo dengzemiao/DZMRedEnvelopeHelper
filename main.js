@@ -111,15 +111,18 @@ function main() {
     <frame id="rootFrame">
       <vertical>
         <ScrollView>
-          <vertical padding="16 0 16 16">
+          <vertical>
 
-            {/* 顶部标题区 */}
-            <vertical id="headerArea" padding="24 30 24 24" gravity="center" marginTop="-16">
-              <text id="titleIcon" text="🧧" textSize="40sp" gravity="center" />
-              <text text="红 包 助 手" textSize="26sp" textColor="#FFFFFF" textStyle="bold" gravity="center" marginTop="8" letterSpacing="0.15" />
-              <text text="— 水哥哥的小帮手 —" textSize="12sp" textColor="#B0936A" gravity="center" marginTop="6" />
-              <View id="headerDivider" h="2" margin="40 10 40 0" />
+            {/* 顶部标题区 · 通栏居中 */}
+            <vertical id="headerArea" padding="28 32 28 24" gravity="center_horizontal" w="*">
+              <horizontal gravity="center" w="*">
+                <text id="titleIcon" text="🧧" textSize="26sp" gravity="center_vertical" />
+                <text text="水水的红包助手" textSize="22sp" textColor="#FFFFFF" textStyle="bold"
+                  marginLeft="8" gravity="center_vertical" letterSpacing="0.04" />
+              </horizontal>
             </vertical>
+
+            <vertical padding="16 0 16 16">
 
             {/* ========== 控制中心 ========== */}
             <vertical id="card_control" padding="20" marginTop="6" margin="0 0 0 0">
@@ -295,6 +298,7 @@ function main() {
               </vertical>
             </vertical>
 
+            </vertical>
           </vertical>
         </ScrollView>
       </vertical>
@@ -309,7 +313,6 @@ function main() {
 
   // 顶部标题区 - 金红渐变
   ui.headerArea.setBackground(createGradient3("#2D1117", "#1A1A2E", C_BG, 0, GradientDrawable.Orientation.TOP_BOTTOM));
-  ui.headerDivider.setBackground(createGradient("#B8860B", "#1A1A2E", 1));
 
   // 小圆点装饰 - 金色
   [ui.dot1, ui.dot2, ui.dot3, ui.dot4, ui.dot5, ui.dot6].forEach(function(dot) {
